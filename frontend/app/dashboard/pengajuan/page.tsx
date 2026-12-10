@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { startTransition, useEffect, useMemo, useState, type FormEvent } from "react";
 import { getEmployees, getLeaveTypes, submitLeave } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { countLeaveDays } from "@/lib/format";
@@ -20,6 +20,20 @@ export default function NewLeavePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [currentJakartaYear, setCurrentJakartaYear] = useState<number | null>(null);
+
+  useEffect(() => {
+    startTransition(() => {
+      setCurrentJakartaYear(
+        Number(
+          new Intl.DateTimeFormat("en", {
+            timeZone: "Asia/Jakarta",
+            year: "numeric",
+          }).format(new Date()),
+        ),
+      );
+    });
+  }, []);
 
   useEffect(() => {
     if (!token || !profile) return;
@@ -51,10 +65,8 @@ export default function NewLeavePage() {
     [endDate, selectedType, startDate],
   );
   const isAdmin = profile?.role === 1;
-  const currentJakartaYear = Number(
-    new Intl.DateTimeFormat("en", { timeZone: "Asia/Jakarta", year: "numeric" }).format(new Date()),
-  );
   const requestedYear = startDate ? Number(startDate.slice(0, 4)) : currentJakartaYear;
+  const isCurrentYear = currentJakartaYear !== null && requestedYear === currentJakartaYear;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -158,11 +170,13 @@ export default function NewLeavePage() {
                     !isAdmin &&
                     type.kode === "CT" &&
                     profile.ct_nonaktif &&
-                    requestedYear === currentJakartaYear;
+                    isCurrentYear;
                   const quotaLabel =
-                    unavailable
+                    currentJakartaYear === null
+                      ? "Memuat kuota..."
+                      : unavailable
                       ? "Nonaktif tahun ini"
-                      : isAdmin || requestedYear !== currentJakartaYear
+                      : isAdmin || !isCurrentYear
                         ? "Divalidasi server"
                         : quota == null
                           ? "Tanpa batas"
