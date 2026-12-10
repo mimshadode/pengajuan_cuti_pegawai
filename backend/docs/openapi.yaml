@@ -1,0 +1,618 @@
+openapi: 3.0.3
+info:
+  title: API Pengajuan Cuti Pegawai BKPSDM
+  version: 1.0.0
+  description: |
+    API backend pengajuan cuti. Role 1 adalah Admin Kepegawaian dan role 2
+    adalah Pegawai. Scope OPD dan identitas Pegawai diambil dari token JWT.
+servers:
+  - url: http://localhost:8080
+    description: API lokal (Docker Compose)
+security:
+  - BearerAuth: []
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      security: []
+      summary: Status backend dan koneksi database
+      responses:
+        "200":
+          description: Backend dan database tersedia
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "503":
+          $ref: "#/components/responses/ServerError"
+  /api/auth/login:
+    post:
+      operationId: login
+      security: []
+      summary: Login pegawai atau Admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nip, password]
+              properties:
+                nip:
+                  type: string
+                  example: "000000000000000001"
+                password:
+                  type: string
+                  format: password
+                  example: "contoh-password"
+            example:
+              nip: "000000000000000001"
+              password: "contoh-password"
+      responses:
+        "200":
+          description: Login berhasil
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example:
+                success: true
+                message: Login berhasil
+                data:
+                  token: eyJhbGciOiJIUzI1NiJ9...
+                  user:
+                    id: 1
+                    nip: "000000000000000001"
+                    nama: Contoh Admin
+                    role: 1
+                    opd:
+                      kode: 145
+                      nama: Contoh OPD
+                errors: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/auth/me:
+    get:
+      operationId: getProfile
+      summary: Profil dan sisa kuota pengguna saat ini
+      responses:
+        "200":
+          description: Profil pengguna
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example:
+                success: true
+                message: OK
+                data:
+                  id: 3
+                  nip: "000000000000000002"
+                  nama: Contoh Pegawai
+                  role: 2
+                  opd:
+                    kode: 145
+                    nama: Contoh OPD
+                  sisa_kuota:
+                    CT: 12
+                    CS: null
+                    CAP: null
+                    CB: 30
+                    CM: 1
+                  ct_nonaktif: false
+                errors: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/opd:
+    get:
+      operationId: listOpd
+      summary: Daftar OPD
+      responses:
+        "200":
+          description: Daftar OPD
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/jenis-cuti:
+    get:
+      operationId: listLeaveTypes
+      summary: Daftar jenis cuti dan aturan dasarnya
+      responses:
+        "200":
+          description: Daftar jenis cuti
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/pegawai:
+    get:
+      operationId: listEmployees
+      summary: Daftar pegawai dalam OPD Admin
+      description: Hanya role 1. `limit` maksimum 100; default page 1 dan limit 20.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Daftar pegawai dengan pagination
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createEmployee
+      summary: Tambah pegawai pada OPD Admin
+      description: Password awal dibuat sama dengan NIP; `kode_opd` berasal dari token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmployeeInput"
+            example:
+              nip: "000000000000000002"
+              nama: Contoh Pegawai
+              role: 2
+              ct_terpakai: 0
+      responses:
+        "201":
+          description: Pegawai dibuat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /api/pegawai/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getEmployee
+      summary: Detail pegawai dalam OPD Admin
+      responses:
+        "200":
+          description: Data pegawai
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateEmployee
+      summary: Perbarui data pegawai dalam OPD Admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmployeeInput"
+      responses:
+        "200":
+          description: Pegawai diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    delete:
+      operationId: deleteEmployee
+      summary: Hapus pegawai yang belum memiliki riwayat cuti
+      responses:
+        "200":
+          description: Pegawai dihapus
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /api/cuti:
+    get:
+      operationId: listLeaveApplications
+      summary: Daftar pengajuan cuti dalam scope pengguna
+      description: Admin hanya melihat OPD-nya; Pegawai hanya melihat pengajuannya sendiri.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: tanggal_dari
+          in: query
+          description: Filter irisan tanggal, format YYYY-MM-DD
+          schema:
+            type: string
+            format: date
+        - name: tanggal_sampai
+          in: query
+          description: Filter irisan tanggal, format YYYY-MM-DD
+          schema:
+            type: string
+            format: date
+        - name: kode_jenis
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: integer
+            enum: [1, 2, 3]
+        - name: pegawai_id
+          in: query
+          description: Filter opsional untuk Admin; diabaikan untuk Pegawai.
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Daftar pengajuan dengan pagination
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createLeaveApplication
+      summary: Buat pengajuan cuti
+      description: |
+        Kirim sebagai multipart/form-data. Pegawai memakai ID dari token;
+        Admin wajib mengirim `pegawai_id` dari OPD sendiri. Backend menghitung
+        jumlah hari. Untuk CS, `lampiran` wajib berupa PDF maksimal 2 MB.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/LeaveInput"
+            encoding:
+              lampiran:
+                contentType: application/pdf
+            example:
+              kode_jenis: CT
+              tanggal_awal: "2026-12-14"
+              tanggal_akhir: "2026-12-18"
+              pegawai_id: "3"
+      responses:
+        "201":
+          description: Pengajuan dibuat dengan status 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /api/cuti/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getLeaveApplication
+      summary: Detail pengajuan dalam scope pengguna
+      responses:
+        "200":
+          description: Data pengajuan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateLeaveApplication
+      summary: Perbarui pengajuan yang masih berstatus 1
+      description: Multipart/form-data; lampiran CS yang sudah ada dapat dipertahankan.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/LeaveInput"
+            encoding:
+              lampiran:
+                contentType: application/pdf
+      responses:
+        "200":
+          description: Pengajuan diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    delete:
+      operationId: deleteLeaveApplication
+      summary: Hapus pengajuan berstatus 1 atau 3 (Admin OPD)
+      responses:
+        "200":
+          description: Pengajuan dihapus
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /api/cuti/{id}/lampiran:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getLeaveAttachment
+      summary: Baca lampiran pengajuan dalam scope pengguna
+      parameters:
+        - name: download
+          in: query
+          description: Gunakan 1 agar browser mengunduh file.
+          schema:
+            type: integer
+            enum: [1]
+      responses:
+        "200":
+          description: Dokumen PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/cuti/{id}/verifikasi:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      operationId: verifyLeaveApplication
+      summary: Setujui atau tolak pengajuan (Admin OPD)
+      description: Status 2 menyetujui dan memeriksa ulang kuota dalam transaksi; status 3 menolak.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: integer
+                  enum: [2, 3]
+            example:
+              status: 2
+      responses:
+        "200":
+          description: Verifikasi disimpan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  schemas:
+    Envelope:
+      type: object
+      required: [success, message, data, errors]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          {}
+        errors:
+          {}
+    EmployeeInput:
+      type: object
+      required: [nip, nama, role]
+      properties:
+        nip:
+          type: string
+          pattern: "^[0-9]{18}$"
+        nama:
+          type: string
+          minLength: 1
+        role:
+          type: integer
+          enum: [1, 2]
+        ct_terpakai:
+          type: integer
+          minimum: 0
+          maximum: 12
+          default: 0
+    LeaveInput:
+      type: object
+      required: [kode_jenis, tanggal_awal, tanggal_akhir]
+      properties:
+        kode_jenis:
+          type: string
+          enum: [CT, CS, CAP, CB, CM]
+        tanggal_awal:
+          type: string
+          format: date
+        tanggal_akhir:
+          type: string
+          format: date
+        pegawai_id:
+          type: integer
+          format: int64
+          description: Wajib untuk Admin; diabaikan untuk Pegawai.
+        lampiran:
+          type: string
+          format: binary
+          description: Wajib untuk CS, PDF valid maksimal 2 MB.
+  responses:
+    BadRequest:
+      description: Request atau parameter tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+          example:
+            success: false
+            message: Format request tidak valid
+            data: null
+            errors:
+              request: JSON atau parameter tidak valid
+    Unauthorized:
+      description: Token tidak ada/tidak valid atau kredensial salah
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+          example:
+            success: false
+            message: Autentikasi diperlukan
+            data: null
+            errors: null
+    Forbidden:
+      description: Role tidak memiliki akses
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+          example:
+            success: false
+            message: Akses ditolak
+            data: null
+            errors: null
+    NotFound:
+      description: Resource tidak ditemukan atau di luar scope
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+          example:
+            success: false
+            message: Data tidak ditemukan
+            data: null
+            errors: null
+    Conflict:
+      description: Konflik data, misalnya NIP duplikat atau pegawai memiliki riwayat cuti
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+          example:
+            success: false
+            message: NIP sudah terdaftar
+            data: null
+            errors: null
+    Unprocessable:
+      description: Request valid secara sintaks tetapi melanggar aturan bisnis
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+          example:
+            success: false
+            message: Sisa kuota cuti tidak mencukupi
+            data: null
+            errors: null
+    ServerError:
+      description: Backend atau layanan database tidak tersedia
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
